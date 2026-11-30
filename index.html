@@ -263,7 +263,7 @@ th,td{padding:4px 7px;text-align:center;white-space:nowrap}
     <div class="header-linha">
       <span class="header-badge" id="badge">Águas do Rio · Esgoto</span>
       <h1 id="titulo">Entradas de economias de esgoto 2026</h1>
-      <span class="versao" id="versao" title="Versão do painel">v1.43</span>
+      <span class="versao" id="versao" title="Versão do painel">v1.44</span>
       <p class="status" id="status">Nenhuma base carregada</p>
     </div>
     <div class="acoes">
@@ -687,11 +687,15 @@ class Store {
     // sel guarda essa linha, que era a única usada até a v1.28: os meses com mais de um contrato saem em mJ com os
     // valores da regra antiga, para a comparação antes/depois da aba Dados
     const sel = new Int32Array(N).fill(-1), nC = new Uint8Array(N), bits = new Uint8Array(N), abaJ = new Uint16Array(N), AB = this.rAba.a, dupAb = new Map();
+    // v1.44 (base única): a mesma escolha feita pelas economias do outro serviço, para o painel Água sair da mesma leitura
+    // com o grupo, o tipo e a comparação antes/depois iguais aos de uma leitura própria
+    const QO = servico === 'agua' ? this.rQe.a : this.rQa.a, selO = new Int32Array(N).fill(-1), grpO = new Int32Array(N).fill(-1), tipoO = new Uint16Array(N);
     for (let i = 0; i < n; i++){
       const j = A[i] * nR + remap[R[i]], s = sel[j];
       bits[j] |= U[i] ? 1 : 2;
       if (s < 0){
         sel[j] = i; present[j] = 1; nC[j] = 1; grp[j] = this.rGrp.a[i]; tipo[j] = this.rTipo.a[i]; abaJ[j] = AB[i] + 1;
+        selO[j] = i; grpO[j] = grp[j]; tipoO[j] = tipo[j];
         fa[j] = this.rFa.a[i]; fe[j] = this.rFe.a[i]; qa[j] = this.rQa.a[i]; qe[j] = this.rQe.a[i]; et[j] = this.rEt.a[i];
         continue;
       }
@@ -704,6 +708,8 @@ class Store {
       if (this.rQe.a[i] > qe[j]) qe[j] = this.rQe.a[i];
       if (this.rEt.a[i] > et[j]) et[j] = this.rEt.a[i];
       if (!(U[i] < U[s] || (U[i] === U[s] && QE[i] < QE[s]))){ sel[j] = i; grp[j] = this.rGrp.a[i]; tipo[j] = this.rTipo.a[i]; }
+      const so = selO[j];
+      if (!(U[i] < U[so] || (U[i] === U[so] && QO[i] < QO[so]))){ selO[j] = i; grpO[j] = this.rGrp.a[i]; tipoO[j] = this.rTipo.a[i]; }
     }
     const mJ = [];
     for (let j = 0; j < N; j++){ if (bits[j]) ult[j] = bits[j] === 1 ? 1 : bits[j] === 2 ? 0 : 2; if (nC[j] > 1) mJ.push(j); }
@@ -713,11 +719,14 @@ class Store {
     this.stats.dupAbas = [...dupAb].map(([key, n]) => { const [r, a, b] = key.split('|').map(Number); return { ref: refs[r], a: this.abaNomes[a], b: this.abaNomes[b], n }; })
       .sort((x, y) => x.ref.localeCompare(y.ref) || y.n - x.n);
     const multi = { j: Int32Array.from(mJ), qa: mQa, qe: mQe, fa: mFa, fe: mFe, n: mN };
+    const oQa = new Int32Array(m), oQe = new Int32Array(m), oFa = new Float64Array(m), oFe = new Float64Array(m);
+    mJ.forEach((j, x) => { const s = selO[j]; oQa[x] = this.rQa.a[s]; oQe[x] = this.rQe.a[s]; oFa[x] = this.rFa.a[s]; oFe[x] = this.rFe.a[s]; });
+    const outro = { servico: servico === 'agua' ? 'esgoto' : 'agua', grp: grpO, tipo: tipoO, multi: { j: multi.j, qa: oQa, qe: oQe, fa: oFa, fe: oFe, n: mN } };
     return {
       refs, mats: this.mats, nomes: this.nomes,
       cid: this.cid.out(), sub: this.sub.out(), sl: this.sl.out(), sc: this.sc.out(),
       dict: { cid: this.d.cid.list, sub: this.d.sub.list, sl: this.d.sl.list, sc: this.d.sc.list, tipo: this.d.tipo.list },
-      present, grp, tipo, fa, fe, qa, qe, et, ult, multi, stats: this.stats
+      present, grp, tipo, fa, fe, qa, qe, et, ult, multi, outro, stats: this.stats
     };
   }
 }
@@ -973,7 +982,8 @@ async function processFiles(files, servico){
 self.onmessage = async ev => {
   try {
     const d = await processFiles(ev.data.files, ev.data.servico);
-    const tr = [d.cid, d.sub, d.sl, d.sc, d.present, d.grp, d.tipo, d.fa, d.fe, d.qa, d.qe, d.et, d.ult, d.slTxt, d.eco, d.catE, d.flag, ...(d.multi ? [d.multi.j, d.multi.qa, d.multi.qe, d.multi.fa, d.multi.fe, d.multi.n] : [])].filter(Boolean).map(a => a.buffer);
+    const tr = [d.cid, d.sub, d.sl, d.sc, d.present, d.grp, d.tipo, d.fa, d.fe, d.qa, d.qe, d.et, d.ult, d.slTxt, d.eco, d.catE, d.flag, ...(d.multi ? [d.multi.j, d.multi.qa, d.multi.qe, d.multi.fa, d.multi.fe, d.multi.n] : []),
+      ...(d.outro ? [d.outro.grp, d.outro.tipo, d.outro.multi.qa, d.outro.multi.qe, d.outro.multi.fa, d.outro.multi.fe] : [])].filter(Boolean).map(a => a.buffer);
     self.postMessage({ type: 'done', data: d }, tr);
   } catch (err){
     self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) });
@@ -986,7 +996,7 @@ self.onmessage = async ev => {
 (() => {
 'use strict';
 // Aumente a versão a cada atualização publicada, para identificar a versão em uso e poder voltar à anterior
-const VERSAO_SITE = '1.43';
+const VERSAO_SITE = '1.44';
 const $ = s => document.querySelector(s);
 $('#versao').textContent = 'v' + VERSAO_SITE;
 const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -1165,6 +1175,7 @@ async function loadFiles(list, fonte){
   ordena(files); ordena(agua); ordena(cad);
   const meta = fs => ({ arquivos: fs.map(f => f.name), carregadoEm: new Date().toISOString(), fonte: fonte || (fs.length > 1 ? fs.length + ' arquivos' : fs[0].name) });
   bloqueia(true); prog(true, 'Lendo a base', 'Preparando…', 0);
+  let dBase = null;
   try {
     // cadastro de dez/25 primeiro: ele define os grupos de todas as bases. Só muda em leitura de pasta
     if (porPasta){
@@ -1182,14 +1193,16 @@ async function loadFiles(list, fonte){
       prog(true, 'Guardando no navegador', 'Assim a base abre direto na próxima vez.', 1);
       try { await idbSave(d); } catch (e){ toast('Os dados não puderam ser guardados no navegador e valem só nesta sessão.'); }
       DS.esgoto = prepara(d, 'esgoto');
+      dBase = d;
     }
     // base de água: só quando a leitura é de uma pasta (com subpastas); sem arquivos na subpasta Água, ela sai
     if (porPasta){
       let dA = null;
       if (agua.length){ dA = await lerBase(agua, 'agua'); dA.meta = meta(agua); }
+      // sem subpasta Água (v1.44): a base de água sai da mesma leitura da pasta Base e não é guardada à parte
       try { await idbSaveAgua(dA); } catch (e){ toast('A base de água não pôde ser guardada no navegador e vale só nesta sessão.'); }
-      DS.agua = dA ? prepara(dA, 'agua') : null;
-    }
+      DS.agua = dA ? prepara(dA, 'agua') : dBase ? prepara(aguaDaBase(dBase), 'agua') : null;
+    } else if (dBase && (!DS.agua || (DS.agua.meta && DS.agua.meta.daBase))) DS.agua = prepara(aguaDaBase(dBase), 'agua');   // Carregar arquivo: a água acompanha a base única
   } catch (e){ progErro('Não foi possível ler a base.', e.message); return; }
   st.aguaArquivos = agua.map(caminho);
   prog(false); bloqueia(false);
@@ -1231,6 +1244,15 @@ function usaCad(c){
   for (const k of Object.keys(DS)) if (DS[k]) DS[k] = prepara(DS[k], DS[k].servico);
 }
 // prepara uma base lida: serviço, economias e faturamento do serviço, ordem das matrículas e derivados
+// Base única (v1.44, pedido do usuário, 30/11/2026): sem subpasta Água, o painel Água sai da mesma base do esgoto
+// (pasta Base), com as colunas de água. Cópia rasa: os dados lidos são os mesmos; grupo, tipo e comparação antes/depois
+// vêm da escolha feita pelas economias de água (d.outro, calculado no worker). Sem listas Virar (só no esgoto).
+function aguaDaBase(d){
+  if (!d || !d.refs) return null;
+  const o = d.outro && d.outro.servico === 'agua' ? d.outro : null;
+  return Object.assign({}, d, { grp: o ? o.grp : d.grp, tipo: o ? o.tipo : d.tipo, multi: o ? o.multi : d.multi, listas: [], outro: null, cmp: null,
+    meta: Object.assign({}, d.meta, { daBase: true }) });
+}
 function prepara(d, servico){
   d.servico = servico;
   d._antes = null;                                   // comparação antes/depois da v1.29, refeita quando preciso
@@ -2571,7 +2593,7 @@ function htmlPremissas(){
     <h2>Premissas: como o resultado é feito</h2>
     <p class="intro">Resumo, em linguagem simples, de como o painel chega ao número de economias novas faturando ${S} em 2026 (painel ${esg ? 'Esgoto' : 'Água'}). A numeração serve para citar a premissa ao explicar o material. Os números abaixo são os do painel aberto agora, com os filtros ligados${filtrosOn.length ? ` (${filtrosOn.join(', ')})` : ' (nenhum)'}. O detalhe técnico, com os nomes das colunas, fica mais abaixo nesta aba.</p>
     ${P('O que é analisado', [
-      `<b>Cada matrícula é acompanhada mês a mês</b>, de ${labels[0]} a ${labels[nR - 1]}, na base do BI (${esc(D.meta && D.meta.arquivos ? D.meta.arquivos.join(', ') : 'base carregada')}): ${nf0.format(D.mats.length)} matrículas. Em cada mês, o painel olha quantas economias de ${S} a matrícula faturou.`,
+      `<b>Cada matrícula é acompanhada mês a mês</b>, de ${labels[0]} a ${labels[nR - 1]}, na base do BI (${esc(D.meta && D.meta.arquivos ? D.meta.arquivos.join(', ') : 'base carregada')}${D.meta && D.meta.daBase ? ', a mesma base do painel Esgoto, lida pelas colunas de água' : ''}): ${nf0.format(D.mats.length)} matrículas. Em cada mês, o painel olha quantas economias de ${S} a matrícula faturou.`,
       `<b>Dezembro de 2025 é o ponto de partida.</b> Em ${labels[0]}, ${nf0.format(o.ligTot[0])} matrículas faturavam ${nf0.format(o.ecoTot[0])} economias de ${S}. Tudo o que é medido em 2026 é comparado com essa foto.`,
       `<b>Cada matrícula conta uma vez por mês</b>, mesmo que tenha mais de uma linha no mês (por exemplo, numa troca de titularidade, o contrato antigo e o novo). Vale o maior número de economias entre as linhas; o faturamento (R$) é somado.${ex('o contrato antigo faturou 2 economias e o novo, 2, no mesmo mês: a matrícula faturou 2 economias, não 4.')}`,
       `<b>As economias do mês nunca passam do total de economias da ligação</b> (Eco_total). Quando duas contas saem no mesmo mês, o sistema conta as economias duas vezes; o painel corta esse excesso para não criar um aumento que não existiu.${ex('ligação com 3 economias que teve duas contas em outubro aparece com 6; o painel considera 3.')}`,
@@ -2633,7 +2655,7 @@ function renderDados(){
   <p class="nota-secao">O mesmo conteúdo das premissas acima, com os nomes das colunas e os detalhes de cada conta. As regras valem para os painéis Esgoto e Água (trocando as colunas de esgoto pelas de água) e valem para a base do estudo (os números do BI). Esta página muda junto com qualquer ajuste de regra.</p>
 
   <h2>Arquivos em uso</h2>
-  <ul>${arq('Cadastro de dez/25', C)}${arq('Cadastro atual (filtro de último contrato ativo)', CADA)}${arq('Base do estudo · esgoto', DS.esgoto)}${arq('Base do estudo · água', DS.agua)}</ul>
+  <ul>${arq('Cadastro de dez/25', C)}${arq('Cadastro atual (filtro de último contrato ativo)', CADA)}${arq(DS.agua && DS.agua.meta && DS.agua.meta.daBase ? 'Base do estudo (esgoto e água)' : 'Base do estudo · esgoto', DS.esgoto)}${DS.agua && DS.agua.meta && DS.agua.meta.daBase ? '' : arq('Base do estudo · água', DS.agua)}</ul>
 
   <h2>Abas lidas e meses de cada aba</h2>
   ${htmlAbas()}
@@ -2649,7 +2671,7 @@ function renderDados(){
 
   <h2>1. De onde vêm os dados</h2>
   <ol>
-    ${li('<b>Pasta conectada.</b> Subpastas: <b>Esgoto</b> (base do estudo de esgoto e listas “Virar”), <b>Água</b> (base do estudo de água) e <b>Cadastro</b> (cadastro de dez/25, com “dez” ou “2025” no nome, e, desde a v1.37, o cadastro atual, com ULTIMO_CONTRATO, para o filtro de último contrato). Arquivos que começam com ~$ são ignorados, e também a subpasta Faturamento (a aba Arquivos do faturamento saiu na v1.35).')}
+    ${li('<b>Pasta conectada.</b> Subpastas: <b>Base</b> (desde a v1.44, um arquivo só com a base do estudo, usado pelos dois painéis: o Esgoto lê as colunas de esgoto e a Água as colunas de água; as listas “Virar” também ficam aqui), <b>Água</b> (opcional: só se a base de água vier separada; com arquivos nela, o painel Água usa esses arquivos) e <b>Cadastro</b> (cadastro de dez/25, com “dez” ou “2025” no nome, e, desde a v1.37, o cadastro atual, com ULTIMO_CONTRATO, para o filtro de último contrato). Arquivos que começam com ~$ são ignorados, e também a subpasta Faturamento (a aba Arquivos do faturamento saiu na v1.35).')}
     ${li('<b>Base do estudo.</b> Uma linha por matrícula e mês (Referência), com Qtd_eco_fat_esgoto, Qtd_eco_fat_agua, Faturamento_bruto_direta_esgoto, Faturamento_bruto_direta_agua e Eco_total. Entram todos os contratos da matrícula. <b>Mais de um contrato da mesma matrícula no mesmo mês</b> (troca de titularidade, desde a v1.29): a matrícula fatura no mês se qualquer contrato faturou; as economias são o maior número entre os contratos (não duplica) e o faturamento é a soma dos contratos. Nome, situação e grupo de leitura vêm do contrato mais recente (ULTIMO_CONTRATO = SIM); a coluna Último contrato do mês mostra “SIM + NÃO”. <span class=\"ex\">Ex.: em dez/25, contrato encerrado faturou 1 economia e o novo contrato (SIM) veio com 0 → a matrícula faturou 1 em dez/25. Até a v1.28 valia só a linha do último contrato, e ela aparecia sem faturar.</span> O TIPO_FATURAMENTO desta base é o tipo de hoje e não entra em nenhuma conta. <b>Abas:</b> todas as abas de todos os arquivos são lidas (inclusive ocultas, em qualquer ordem); a aba precisa ter o cabeçalho com NUM_LIGACAO nas 30 primeiras linhas, e o mês de cada linha vem da coluna Referência, nunca do nome da aba. Se a mesma matrícula e mês vierem de abas ou arquivos diferentes, o painel avisa no Resumo (provável mês repetido: o faturamento seria somado duas vezes).')}
     ${li('<b>Cadastro de dez/25.</b> Foto de dezembro de 2025, uma linha por matrícula. Economias do cadastro = QTD_ECO_RES + QTD_ECO_COM + QTD_ECO_IND + QTD_ECO_PUB (sem Outros). <b>Desde a v1.31 o cadastro serve só para saber se a matrícula já estava na base</b> (recuperada) ou não (nova): a situação da ligação (SIT_LIG) não entra nas contas, porque traz muitas informações desencontradas — a única exceção é PROVISÓRIA, que conta como nova. O TIPO_FATURAMENTO do cadastro (dez/25) continua dizendo se a ligação faturava só água ou água e esgoto. As economias do cadastro limitam quanto conta como recuperada (regra 10).')}
     ${li('<b>Listas “Virar para Água e Esgoto”</b> (só no esgoto): servem só para comparar em que mês cada matrícula começou a faturar. Nunca somam nos totais.')}
@@ -2710,11 +2732,11 @@ function renderAgua(){
   $('#semBaseTit').textContent = `Entradas de economias de ${st.painel === 'agua' ? 'água' : 'esgoto'} 2026`;
   $('#semBaseNota').textContent = st.painel === 'agua' ? 'Aqui vão ficar as economias a mais de água em 2026: as novas entradas e os aumentos de economias em relação a dez/25, no mesmo estilo do painel de esgoto.'
     : 'Aqui vão ficar as economias novas faturando esgoto em 2026, mês a mês, em relação a dez/25.';
-  if (st.painel !== 'agua'){ $('#aguaStatus').textContent = 'Carregue a base de esgoto na subpasta Esgoto da pasta conectada.'; return; }
+  if (st.painel !== 'agua'){ $('#aguaStatus').textContent = 'Carregue a base na subpasta Base da pasta conectada: o mesmo arquivo serve para os painéis Esgoto e Água.'; return; }
   const n = st.aguaArquivos.length;
   $('#aguaStatus').innerHTML = n
     ? `<b>${n} arquivo(s) encontrados na subpasta Água</b>, separados da base de esgoto: ${st.aguaArquivos.map(esc).join(', ')}. Clique em ↻ Atualizar para ler a base de água.`
-    : 'Nenhum arquivo de água ainda. Coloque a base na subpasta <b>Água</b> da pasta conectada e clique em ↻ Atualizar. Os arquivos de esgoto ficam na subpasta <b>Esgoto</b>.';
+    : 'Nenhuma base carregada ainda. Coloque o arquivo da base (com as colunas de água e de esgoto) na subpasta <b>Base</b> da pasta conectada e clique em ↻ Atualizar: os dois painéis usam o mesmo arquivo.';
 }
 function refresh(){ if (!D) return; st.list = null; if (st.tab === 'resumo') renderResumo(); else if (st.tab === 'dados') renderDados(); else renderCons(true); }
 
@@ -2850,7 +2872,9 @@ drop.addEventListener('drop', e => loadFiles(e.dataTransfer.files));
     try { usaCadAtual(await idbLoadCadAtual()); } catch (_) {}
     const d = await idbLoad();
     if (d && d.refs) DS.esgoto = prepara(d, 'esgoto');
+    // água: a guardada à parte (subpasta Água) ou, sem ela, a mesma base do esgoto (v1.44)
     try { const dA = await idbLoadAgua(); if (dA && dA.refs) DS.agua = prepara(dA, 'agua'); } catch (_) {}
+    if (!DS.agua && d && d.refs) DS.agua = prepara(aguaDaBase(d), 'agua');
     try { await idbDelFat(); } catch (_) {}
     if (Object.values(DS).some(Boolean)) ativa();
   } catch (_) {}

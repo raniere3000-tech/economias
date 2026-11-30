@@ -11,7 +11,7 @@ Painel em HTML que consolida as bases mensais de faturamento (exportadas em .xls
 
 ## Estrutura da pasta
 
-Conecte a pasta que tem as subpastas **Esgoto** e **Água**. A base de esgoto (e as listas "Virar") fica em Esgoto; a base de água, em Água. Os arquivos da subpasta Água não entram na base de esgoto: viram a base do painel Água, que mostra as economias a mais de água em 2026 (novas entradas e aumentos de economias), com as mesmas regras e telas do painel de esgoto, usando Qtd_eco_fat_agua e Faturamento_bruto_direta_agua.
+Conecte a pasta que tem as subpastas **Base** e **Cadastro**. Desde a v1.44, a subpasta **Base** tem um arquivo só com a base do estudo (ex.: `Base Economias - 30.11.2026.xlsx`), que serve para os dois painéis: o painel Esgoto usa Qtd_eco_fat_esgoto e Faturamento_bruto_direta_esgoto, e o painel Água usa Qtd_eco_fat_agua e Faturamento_bruto_direta_agua, com as mesmas regras e telas. As listas "Virar" também ficam na Base (reconhecidas pelo "virar" no nome, que não pode aparecer no nome da base). A subpasta **Água** é opcional: só se a base de água vier separada, os arquivos dela viram a base do painel Água.
 
 A subpasta **Cadastro** recebe o cadastro de dez/25. Ele define o grupo de cada matrícula que não faturava em dez/25 (novas na base, recuperadas inativas/desativadas, cortadas ou ativas sem faturar e, no esgoto, as que passaram a faturar esgoto) e alimenta o cartão de conferências. As regras completas ficam na aba **Dados** do painel.
 
@@ -21,8 +21,7 @@ A aba **Arquivos do faturamento** foi retirada na v1.35: o painel usa só a base
 
 ```
 Nova pasta/
-  Esgoto/        base de esgoto e listas "Virar"
-  Água/          base de água
+  Base/          base do estudo (um arquivo para Esgoto e Água) e listas "Virar"
   Cadastro/      cadastro de dez/25 (Base_Cadastro_Dezembro-2025.xlsx) e cadastro atual (Base Cadastro - 11.11.2026.xlsx)
 ```
 
